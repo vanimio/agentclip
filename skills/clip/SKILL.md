@@ -14,6 +14,9 @@ argument-hint: '<youtube-url-or-file> [number of clips]'
 You are the editor. The `clipper` engine downloads, transcribes, reframes, captions and
 renders. You read the transcript, choose the moments, and write the words people see.
 
+Fork: the user gets either finished vertical Shorts (`render`) or a DaVinci Resolve timeline to
+edit the clips themselves (`export`, step 5). If they haven't said which, ask once at the start.
+
 Run every engine command from the user's current folder, so their clips land in
 `./clipper-output/`:
 
@@ -130,7 +133,30 @@ Save the list to the `picks.json` path that `prepare` printed:
 `start` and `end` are transcript line indices, inclusive. The engine trims dead air, so pick
 whole sentences and don't worry about pauses.
 
-## 5. Render
+## 5. Render, or export to DaVinci Resolve
+
+If the user edits in DaVinci Resolve, or asks for an XML, a timeline or the clips "in Resolve",
+export instead of rendering (Fork):
+
+```
+uv run --project "${CLAUDE_PLUGIN_ROOT}" clipper export "<same url or file>"
+```
+
+It writes `resolve/clips.fcpxml` and `resolve/clips.txt` in the video's folder. The timeline holds
+every pick in order, with half a second of handle before and a second after each and a second of
+space between clips. The hook is a title over each clip's first 3 seconds; the post title names
+the clip. Nothing is rendered: the timeline uses the original video file, so it has to stay where
+it is. `clips.txt` lists each clip's place on the timeline, its hook, title, description and
+hashtags.
+
+For Resolve the 15-35 second rule from step 3 needn't hold: if the user wants longer moments,
+e.g. for a YouTube video, pick them. Don't also render unless they asked for both.
+
+Tell the user how to open it: in Resolve, File > Import > Timeline..., choose `clips.fcpxml`;
+if Resolve asks where the media is, point it at the video. If the titles don't show up, export
+again with `--titles subtitles` (the hooks as a subtitle track) or `--titles none`.
+
+Otherwise render:
 
 ```
 uv run --project "${CLAUDE_PLUGIN_ROOT}" clipper render "<same url or file>"
@@ -146,11 +172,12 @@ caption font.
 ## 6. Hand it over
 
 Show a short table: number, length, hook, title. Give the folder path. Each `NN.mp4` has an
-`NN.txt` beside it with the title, description and hashtags ready to paste.
+`NN.txt` beside it with the title, description and hashtags ready to paste. After an export,
+show where each clip starts on the timeline instead and give the path of `clips.fcpxml`.
 
 Then offer edits in plain terms ("make #2 shorter", "punchier hook on #4", "swap #5 for the
-part about X"). To apply one, edit `picks.json` and run `render` again. Nothing is re-downloaded
-or re-transcribed.
+part about X"). To apply one, edit `picks.json` and run `render` (or `export`) again. Nothing is
+re-downloaded or re-transcribed.
 
 ## Using other people's videos
 

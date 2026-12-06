@@ -4,6 +4,7 @@ description and hashtags to post.
 clipper doctor                   check ffmpeg, GPU and keys
 clipper prepare <url|file>       download, transcribe and write transcript.txt for picking clips
 clipper render <url|file>        cut the clips listed in picks.json (written by you or Claude)
+clipper export <url|file>        write the clips in picks.json as a DaVinci Resolve timeline (Fork)
 clipper run <url|file>...        pick and cut clips automatically with Jev (needs TYPESAFE_API_KEY)
 clipper discover                 list fast-growing videos from sources.toml into queue.txt
 clipper eval bench/videos.txt    grade the Jev ranker against YouTube's most-replayed data
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from yt_dlp.utils import DownloadError
 
-from clipper import bench, handoff, judge, react
+from clipper import bench, handoff, judge, react, resolve
 from clipper.discover import discover, trending_tags
 from clipper.ingest import ingest
 from clipper.perceive import audio, loudness, sentences, transcribe
@@ -148,6 +149,25 @@ def render_picks(a, source: str):
     print(f"done -> {save(a, work, meta, words, clips, lambda k, c: f'{k:02d}').resolve()}")
 
 
+def export(a, source: str):
+    """Fork: the clips in picks.json as a DaVinci Resolve timeline, with their posting texts."""
+    work, meta, words, _ = hear(a, source)
+    picks = json.loads(Path(a.picks or work / "picks.json").read_text(encoding="utf-8"))
+    clips = handoff.clips(picks, sentences(words))
+    out = work / "resolve"
+    out.mkdir(exist_ok=True)
+    path = out / "clips.fcpxml"
+    placed = resolve.timeline(meta, clips, path, titles=a.titles, language=a.language)
+    notes = [f"Timeline: {path.name}  |  Source: {meta['path']}", ""]
+    for k, (c, p) in enumerate(zip(clips, placed), 1):
+        notes += [f"=== {k:02d}  timeline {p['at']}  |  source {p['src']}  |  {p['dur']}s", f"HOOK  {c['title']}",
+                  posting(c, meta)]
+        print(f"#{k} {p['at']}  {p['dur']:5.1f}s  {c['title'][:60]}")
+    (out / "clips.txt").write_text("\n".join(notes), encoding="utf-8")
+    print(f"timeline -> {path.resolve()}")
+    print(f"posting texts -> {(out / 'clips.txt').resolve()}")
+
+
 def run(a, source: str):
     if not os.environ.get("TYPESAFE_API_KEY"):
         raise SystemExit("clipper run needs TYPESAFE_API_KEY for Jev. Without it, use `clipper prepare`, "
@@ -226,7 +246,7 @@ def main():
             os.environ.setdefault(key.strip(), val.strip())
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["doctor", "prepare", "render", "run", "discover", "eval"])
+    ap.add_argument("cmd", choices=["doctor", "prepare", "render", "export", "run", "discover", "eval"])
     ap.add_argument("source", nargs="*", help="video URL, local video file, or .txt list of either")
     ap.add_argument("-n", "--num", type=int, default=5, help="clips per video, or videos to discover")
     # Our Shorts that got feed distribution ran 21-34s; the 38-55s ones got none.
@@ -249,14 +269,16 @@ def main():
     ap.add_argument("--max-mb", type=float, help="cap each clip's file size, e.g. 9.5 for a 10 MB upload limit")
     ap.add_argument("--keep-pauses", action="store_true", help="don't cut silences; use for gameplay, where they're the action")
     ap.add_argument("--browser", help="take YouTube cookies from this browser if downloads are blocked")
-    ap.add_argument("--picks", help="render: picks file (default: picks.json in the video's work dir)")
+    ap.add_argument("--picks", help="render, export: picks file (default: picks.json in the video's work dir)")
+    ap.add_argument("--titles", choices=["text", "subtitles", "none"], default="text",
+                    help="export: each hook as a title above its clip, as a subtitle, or not at all")
     ap.add_argument("--sources", default="sources.toml", help="discover: searches and channels to look through")
     ap.add_argument("-o", "--out", default="clipper-output", help="where videos, transcripts and clips are kept")
     a = ap.parse_args()
     a.source = [line.split("#")[0].strip() for src in a.source
                 for line in (Path(src).read_text(encoding="utf-8").splitlines() if src.endswith(".txt") else [src])
                 if line.split("#")[0].strip()]
-    per_source = {"prepare": prepare, "render": render_picks, "run": run}
+    per_source = {"prepare": prepare, "render": render_picks, "export": export, "run": run}
     if a.cmd in per_source:
         if not a.source:
             ap.error(f"{a.cmd} needs a video URL or file")
