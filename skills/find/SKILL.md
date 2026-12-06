@@ -3,7 +3,8 @@ name: find
 description: Find long videos worth clipping right now - this month's fastest-growing streams, podcasts, interviews, speeches and events on YouTube, ranked by views per day. Use when someone asks what to clip next, what's trending, or for viral videos to turn into Shorts.
 when_to_use: 'Requests like: what should I clip, find trending videos, what is blowing up on YouTube, find me streams to clip.'
 argument-hint: '[topics or channels]'
-allowed-tools: Bash(uv run --project *) Read Write Edit
+# Fork: pauschale Freigabe deaktiviert, siehe skills/clip/SKILL.md.
+# allowed-tools: Bash(uv run --project *) Read Write Edit
 ---
 
 # Find videos to clip

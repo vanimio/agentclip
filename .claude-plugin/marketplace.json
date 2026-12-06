@@ -1,7 +1,7 @@
 {
   "name": "clipper",
   "description": "Clipper: long videos into Shorts, inside Claude Code",
-  "owner": { "name": "gouthamk16", "url": "https://github.com/gouthamk16" },
+  "owner": { "name": "vanimio", "url": "https://github.com/vanimio" },
   "plugins": [
     {
       "name": "clipper",
