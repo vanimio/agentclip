@@ -36,6 +36,16 @@ def cached(path: Path, make):
     return val
 
 
+def trend_for(work: Path, meta: dict) -> dict[str, float]:
+    """Hashtags of popular Shorts on the video's topic, found by searching YouTube for its title.
+    Fork: only for YouTube sources. A local file has no YouTube title, only its file name, and
+    that name should not leave the computer as a search query."""
+    if not meta.get("url"):
+        return {}
+    # Title only: searching a short channel name ("Karl") pulls in unrelated people.
+    return cached(work / "trending.json", lambda: trending_tags([meta["title"]]))
+
+
 def hear(a, source: str, video: bool = True):
     """Download (or open) the video and transcribe it, cached in its work dir."""
     work = ingest(source, Path(a.out), a.browser, video=video)
@@ -101,7 +111,8 @@ def save(a, work: Path, meta: dict, words: list[dict], clips: list[dict], name) 
 def prepare(a, source: str):
     work, meta, words, loud = hear(a, source)
     sents = sentences(words)
-    trend = cached(work / "trending.json", lambda: trending_tags([meta["title"]]))
+    # trend = cached(work / "trending.json", lambda: trending_tags([meta["title"]]))
+    trend = trend_for(work, meta)  # Fork: no YouTube search for local files
     path = work / "transcript.txt"
     path.write_text(handoff.transcript(sents, anchors(sents, meta, loud), meta, trend), encoding="utf-8")
     print(f"{meta['title']}: {len(sents)} sentences")
@@ -124,7 +135,8 @@ def run(a, source: str):
     clips = rank(cands, a.num)
     judge.refine(clips, sents, meta["title"])
     # Title only: searching a short channel name ("Karl") pulls in unrelated people.
-    trend = cached(work / "trending.json", lambda: trending_tags([meta["title"]]))
+    # trend = cached(work / "trending.json", lambda: trending_tags([meta["title"]]))
+    trend = trend_for(work, meta)  # Fork: no YouTube search for local files
     judge.hashtags(clips, sents, meta, trend)
     out = save(a, work, meta, words, clips, lambda k, c: f"{k:02d}_score{c['score']}")
     print(f"done -> {out.resolve()}")

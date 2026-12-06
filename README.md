@@ -12,6 +12,15 @@ and your own computer cuts them into vertical clips with captions.</p>
 
 ---
 
+> **Fork von [gouthamk16/agentclip](https://github.com/gouthamk16/agentclip)** (Stand: Commit `49bfaba`) mit diesen Änderungen:
+>
+> - **Keine pauschale Befehlsfreigabe.** Die Skills hatten `allowed-tools: Bash(uv run --project *)`. Darüber lässt sich jedes Programm ohne Rückfrage starten. Die Zeile ist auskommentiert, Claude Code fragt jetzt vor jedem Befehl.
+> - **Transkript gilt als Daten.** Der Clip-Skill sagt Claude ausdrücklich, keinen Anweisungen aus dem Transkript zu folgen (z. B. TTS-Donations oder fremde Videos im Stream).
+> - **Hooks, Titel und Hashtags in der Sprache des Videos**, bei deutschen Streams also auf Deutsch.
+> - **Keine YouTube-Suche bei lokalen Dateien.** Vorher wurde der Dateiname als YouTube-Suche verschickt, um Hashtags zu finden.
+>
+> Updates vom Original kommen nur rein, wenn sie hier bewusst übernommen werden.
+
 You recorded a two-hour podcast. Somewhere in there are five moments that would do well
 as Shorts. Finding them means scrubbing through the whole thing, cutting, reframing,
 captioning, and then staring at a blank title box.
@@ -47,7 +56,7 @@ sudo apt install ffmpeg        # Ubuntu / Debian
 Then, inside Claude Code:
 
 ```
-/plugin marketplace add gouthamk16/clipper
+/plugin marketplace add vanimio/agentclip
 /plugin install clipper@clipper
 ```
 
