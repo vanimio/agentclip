@@ -6,6 +6,7 @@ clips once you have them, and fixes for the usual problems.
 - [How a clip gets made](#how-a-clip-gets-made)
 - [Things to ask for](#things-to-ask-for)
 - [Options](#options)
+- [Reactions](#reactions)
 - [Posting your clips](#posting-your-clips)
 - [Finding videos to clip](#finding-videos-to-clip)
 - [Running it without Claude](#running-it-without-claude)
@@ -14,7 +15,7 @@ clips once you have them, and fixes for the usual problems.
 
 ## How a clip gets made
 
-1. **Prepare.** The video is downloaded (or opened from disk) and transcribed word by word. Clipper also pulls the parts YouTube shows as most replayed, timestamps viewers posted in the comments, and the hashtags popular Shorts on the same topic are using. All of it goes into `transcript.txt`.
+1. **Prepare.** The video is downloaded (or opened from disk) and transcribed word by word. Clipper also pulls the parts YouTube shows as most replayed, timestamps viewers posted in the comments, and the hashtags popular Shorts on the same topic are using. It tags where the speaker laughs, shouts or swears (see [Reactions](#reactions)). All of it goes into `transcript.txt`.
 2. **Pick.** Claude reads the transcript and writes `picks.json`: where each clip starts and ends, the hook shown on screen, and the title, description and hashtags for posting.
 3. **Render.** Each pick is cut, pauses are trimmed, the frame is cropped to follow whoever is speaking, captions and the hook are burned in, and the audio is levelled.
 
@@ -46,11 +47,26 @@ Claude sets these for you when you ask. If you run the engine yourself
 | `--keep-pauses` | off | Don't cut silences. Use for gameplay and streams, where the quiet parts are the action |
 | `--encoder` | `h264_nvenc` with an NVIDIA GPU, otherwise `libx264` | Any ffmpeg video encoder, e.g. `hevc_nvenc` for smaller files |
 | `--whisper` | `auto` | Speech model. `auto` uses `large-v3` on a GPU and `small` on CPU |
+| `--language` | guessed | Spoken language for the speech model, e.g. `de`. Set it when a stream opens with music. Applies when a video is first transcribed; delete `heard.json` to transcribe again |
+| `--focus` | off | `prepare` only: show just the transcript around tagged moments. For long streams |
+| `--no-reactions` | off | Skip laughter and shouting detection. Swearing is still tagged |
+| `--swears` | `swears.txt` | Extra swear words, one per line; `*` at the end matches the start of a word |
 | `--browser` | none | Borrow YouTube cookies from your browser (`chrome`, `firefox`, `edge`) when downloads are blocked |
 | `-o`, `--out` | `clipper-output` | Where videos, transcripts and clips are kept |
 | `--picks` | `picks.json` in the video's folder | A different picks file for `render` |
 
 Engine commands: `doctor`, `prepare`, `render`, `run`, `discover`, `eval`.
+
+## Reactions
+
+Fork. Chat isn't the only sign of a good moment. `prepare` also tags the lines where the speaker:
+
+- **laughs** or **shouts**: found by [PANNs](https://github.com/qiuqiangkong/audioset_tagging_cnn), a sound event model trained on AudioSet. It is downloaded once (about 310 MB, into `~/.cache/clipper`) and runs on the CPU at roughly 30x real time or faster, so an 8-hour stream adds a few minutes. It listens to the whole soundtrack, so game audio and music can trigger it too; it works best when your voice is louder than the game.
+- **swears**: a German and English word list matched against the transcript. Put your own words in `swears.txt` in your folder, one per line. `krass*` matches every word starting with "krass".
+
+The results are cached in `reactions.json` next to the transcript. Delete that file to analyse the audio again.
+
+With `--focus`, the transcript only shows the 30 seconds before and 15 seconds after each tagged moment (up to 12 per signal and hour). That keeps an 8-hour stream readable, but a quiet moment without any tag won't be in it. Run `prepare` again without `--focus` to read everything.
 
 ## Posting your clips
 

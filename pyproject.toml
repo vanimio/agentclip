@@ -1,6 +1,6 @@
 [project]
 name = "clipper"
-version = "0.1.0"
+version = "0.2.0"
 description = "Turn long videos into vertical Shorts with captions, hooks and posting text"
 license = "MIT"
 readme = "README.md"
@@ -11,6 +11,9 @@ dependencies = [
     "nvidia-cublas-cu12; sys_platform == 'win32'",
     "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32'",
     "opencv-python-headless>=4.10",
+    # Fork: laughter and shouting detection (PANNs Cnn14), see clipper/react.py
+    "torch>=2.4",
+    "torchlibrosa>=0.1",
     "typesafe-sdk>=0.7",
     "yt-dlp[default]>=2026.7.4",
 ]
