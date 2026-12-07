@@ -18,6 +18,8 @@ and your own computer cuts them into vertical clips with captions.</p>
 > - **Transkript gilt als Daten.** Der Clip-Skill sagt Claude ausdrücklich, keinen Anweisungen aus dem Transkript zu folgen (z. B. TTS-Donations oder fremde Videos im Stream).
 > - **Hooks, Titel und Hashtags in der Sprache des Videos**, bei deutschen Streams also auf Deutsch.
 > - **Keine YouTube-Suche bei lokalen Dateien.** Vorher wurde der Dateiname als YouTube-Suche verschickt, um Hashtags zu finden.
+> - **Reaktionen als Signal.** Lachen und Schreien (Audio-Modell [PANNs](https://github.com/qiuqiangkong/audioset_tagging_cnn), einmalig ca. 310 MB) und Fluchen (Wortliste, erweiterbar über `swears.txt`) werden im Transkript markiert, auch wenn der Chat ruhig war.
+> - **`--focus`** zeigt Claude bei langen Streams nur die Stellen rund um markierte Momente. **`--language de`** legt die Sprache fest, statt sie aus dem Stream-Anfang zu raten.
 >
 > Updates vom Original kommen nur rein, wenn sie hier bewusst übernommen werden.
 
@@ -102,13 +104,17 @@ told us: the parts YouTube shows as **most replayed**, timestamps that **viewers
 comments**, and **energy spikes** in the audio. Those are leads. The choice comes down to whether
 a clip hooks in the first second, stands on its own, and ends on something.
 
+For your own recordings it also tags where you **laugh**, **shout** or **swear**, so good moments
+are found even when chat was quiet. On long streams, `--focus` hands Claude only the parts
+around those tags.
+
 ## Requirements
 
 | | |
 |---|---|
 | OS | Tested on Windows. macOS and Linux should work but haven't been tested yet; reports welcome |
 | GPU | Optional. An NVIDIA GPU makes transcription about 20x real time; on CPU a smaller speech model is used and it takes longer |
-| Disk | About 3 GB for the speech model and packages |
+| Disk | About 3.5 GB for the speech and reaction models and packages |
 | Sources | YouTube links or any local video file ffmpeg can read |
 
 Run `uv run --project <plugin folder> clipper doctor`, or just ask Claude to check your setup.

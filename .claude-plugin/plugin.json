@@ -1,7 +1,7 @@
 {
   "name": "clipper",
   "displayName": "Clipper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn long videos, podcasts and streams into vertical Shorts, Reels and TikToks: Claude picks the moments and writes the hooks, your machine does the cutting.",
   "author": { "name": "gouthamk16", "url": "https://github.com/gouthamk16" },
   "homepage": "https://github.com/vanimio/agentclip",

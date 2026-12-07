@@ -17,7 +17,7 @@ def audio(path: str) -> np.ndarray:
     return np.frombuffer(raw, np.int16).astype(np.float32) / 32768
 
 
-def transcribe(a: np.ndarray, model: str) -> list[dict]:
+def transcribe(a: np.ndarray, model: str, language: str | None = None) -> list[dict]:
     # ctranslate2 loads cuBLAS/cuDNN by name, and pip installs them where Windows doesn't look.
     for d in Path(sysconfig.get_paths()["purelib"]).glob("nvidia/*/bin"):
         os.environ["PATH"] = f"{d}{os.pathsep}{os.environ['PATH']}"
@@ -26,7 +26,7 @@ def transcribe(a: np.ndarray, model: str) -> list[dict]:
 
     def run(device: str, name: str) -> list[dict]:
         segs, _ = BatchedInferencePipeline(WhisperModel(name, device=device, compute_type="auto")).transcribe(
-            a, word_timestamps=True, batch_size=8)
+            a, language=language, word_timestamps=True, batch_size=8)
         return [{"s": w.start, "e": w.end, "w": w.word.strip()}
                 for seg in segs for w in seg.words or [] if w.word.strip()]
 

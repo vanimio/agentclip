@@ -47,10 +47,16 @@ def spans(sents: list[dict], starts, min_len: float, max_len: float) -> set[tupl
     return out
 
 
-def anchors(sents: list[dict], meta: dict, loud: list[float], use_heatmap: bool = True) -> dict[str, list[float]]:
+def per_video(dur: float) -> int:
+    """How many moments each signal may point at: one per minute of video."""
+    return max(3, int(dur / 60))
+
+
+def anchors(sents: list[dict], meta: dict, loud: list[float], use_heatmap: bool = True,
+            k: int | None = None) -> dict[str, list[float]]:
     """Moments the audience or the audio points at, as times in seconds per signal."""
     dur = sents[-1]["e"]
-    k = max(3, int(dur / 60))
+    k = k or per_video(dur)
     # The opening seconds of any video are replayed by everyone who starts it.
     heat = [h for h in meta.get("heatmap") or [] if h["start_time"] > 0] if use_heatmap else []
     smooth = [sum(loud[i:i + 20]) / 20 for i in range(max(len(loud) - 20, 1))]
@@ -66,9 +72,10 @@ def at(sents: list[dict], t: float) -> int:
     return max(bisect_right([s["s"] for s in sents], t) - 1, 0)
 
 
-def propose(sents, meta, loud, hook_p, min_len, max_len, use_heatmap=True) -> list[dict]:
+def propose(sents, meta, loud, hook_p, min_len, max_len, use_heatmap=True, extra=None) -> list[dict]:
+    """`extra`: more tagged moments, e.g. the streamer's reactions (Fork, clipper/react.py)."""
     why: dict[tuple[int, int], set[str]] = {}
-    for tag, times in anchors(sents, meta, loud, use_heatmap).items():
+    for tag, times in (anchors(sents, meta, loud, use_heatmap) | (extra or {})).items():
         for t in times:
             k = at(sents, t)
             for span in spans(sents, range(max(k - 3, 0), k + 1), min_len, max_len):

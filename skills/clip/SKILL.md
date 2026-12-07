@@ -39,6 +39,21 @@ uv run --project "${CLAUDE_PLUGIN_ROOT}" clipper prepare "<url or file>"
 It prints the path of `transcript.txt` and of the `picks.json` you will write. A one-hour
 video takes a few minutes on a GPU; tell the user it's working.
 
+Options for `prepare` (Fork):
+
+- **`--language de`** (or another code) when you know the spoken language, e.g. a German stream.
+  Without it Whisper guesses from the start of the audio, and a stream that opens with music can
+  come out in the wrong language.
+- **`--focus`** for recordings longer than about 90 minutes. The transcript then only shows the
+  parts around tagged moments, which keeps an 8-hour stream readable. Tell the user that quiet
+  moments without any tag are left out, and that you can run `prepare` again without `--focus`
+  to read everything. Nothing is transcribed twice.
+- The first `prepare` downloads the laughter/shouting model once (about 310 MB) and then
+  analyses the audio, a few extra minutes for a long stream. If it prints "laughter/shouting
+  detection skipped", tell the user why; loudness and swearing are still tagged.
+- The user can add their own swear words to a `swears.txt` in their folder, one per line
+  (`*` at the end matches the start of a word).
+
 If the user set `TYPESAFE_API_KEY` and wants it fully automatic, `clipper run "<url or file>" -n <count>`
 picks and renders without you. Otherwise continue.
 
@@ -53,6 +68,16 @@ Read `transcript.txt`. For long videos read it in chunks; don't skip parts. Each
 `[index] start-end (signals) text`. Signals mark where the audience already reacted:
 `replayed` (YouTube's most-replayed parts), `comments` (viewers posted that timestamp),
 `loud` (an energy spike). Treat them as leads, not answers. Judge the words.
+
+Fork: three more signals mark how the streamer reacted, which matters even when chat was quiet:
+`laugh` (laughter), `shout` (shouting or screaming) and `swear` (swearing). `laugh` and `shout`
+come from the whole soundtrack, so a laugh in the game or in a video on stream can trigger them
+too; check the words around the tag. A reaction comes right after its cause: start the clip on
+the setup a few lines before the tag and end once the reaction has played out.
+
+In focus mode the file only holds the parts around tagged moments, with `... [a-b] skipped`
+lines in between. Pick only from lines you can see. The numbers are those of the full
+transcript, so `picks.json` works the same way.
 
 Pick the number of clips the user asked for (default 5). A good clip:
 

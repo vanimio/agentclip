@@ -19,11 +19,11 @@ from pathlib import Path
 
 from yt_dlp.utils import DownloadError
 
-from clipper import bench, handoff, judge
+from clipper import bench, handoff, judge, react
 from clipper.discover import discover, trending_tags
 from clipper.ingest import ingest
 from clipper.perceive import audio, loudness, sentences, transcribe
-from clipper.propose import anchors, propose
+from clipper.propose import anchors, per_video, propose
 from clipper.rank import rank, signals
 from clipper.render import default_encoder, render
 
@@ -53,10 +53,24 @@ def hear(a, source: str, video: bool = True):
 
     def listen():
         pcm = audio(meta["path"])
-        return {"words": transcribe(pcm, a.whisper), "loud": loudness(pcm)}
+        return {"words": transcribe(pcm, a.whisper, a.language), "loud": loudness(pcm)}
 
     heard = cached(work / "heard.json", listen)
     return work, meta, heard["words"], heard["loud"]
+
+
+def reactions(a, work: Path, meta: dict, words: list[dict], k: int) -> dict[str, list[float]]:
+    """Fork: times where the streamer laughs, shouts or swears, cached like the transcript."""
+    scores = {}
+    if not a.no_reactions:
+        try:
+            scores = cached(work / "reactions.json", lambda: react.listen(meta["path"]))
+        except Exception as err:  # e.g. the model download is blocked; swearing still works
+            print(f"laughter/shouting detection skipped: {err}")
+    extra = Path(a.swears or "swears.txt")
+    if a.swears and not extra.exists():
+        raise SystemExit(f"swear list not found: {extra}")
+    return react.marks(scores, react.swears(words, extra if extra.exists() else None), k)
 
 
 def candidates(a, source: str, blind: bool = False):
@@ -70,7 +84,8 @@ def candidates(a, source: str, blind: bool = False):
     if sents[-1]["e"] < hi * 1.5:  # short source: shrink the window to fit
         hi = max(min(hi, sents[-1]["e"] * 0.45), 6)
         lo = min(lo, hi * 0.5)
-    cands = propose(sents, meta, loud, hook_p, lo, hi, use_heatmap=not blind)
+    extra = reactions(a, work, meta, words, per_video(sents[-1]["e"]))
+    cands = propose(sents, meta, loud, hook_p, lo, hi, use_heatmap=not blind, extra=extra)
 
     answers = work / "answers.json"
     seen = json.loads(answers.read_text(encoding="utf-8")) if answers.exists() else {}
@@ -113,9 +128,15 @@ def prepare(a, source: str):
     sents = sentences(words)
     # trend = cached(work / "trending.json", lambda: trending_tags([meta["title"]]))
     trend = trend_for(work, meta)  # Fork: no YouTube search for local files
+    # Fork: reaction tags, and in focus mode fewer moments per signal (12 per hour) so that the
+    # transcript Claude reads shrinks to the parts around them.
+    dur = sents[-1]["e"]
+    k = max(3, int(dur / 3600 * 12)) if a.focus else per_video(dur)
+    marks = anchors(sents, meta, loud, k=k) | reactions(a, work, meta, words, k)
     path = work / "transcript.txt"
-    path.write_text(handoff.transcript(sents, anchors(sents, meta, loud), meta, trend), encoding="utf-8")
+    path.write_text(handoff.transcript(sents, marks, meta, trend, focus=a.focus), encoding="utf-8")
     print(f"{meta['title']}: {len(sents)} sentences")
+    print("tagged moments: " + ", ".join(f"{t} {len(v)}" for t, v in marks.items() if v))
     print(f"transcript: {path.resolve()}")
     print(f"write picks to: {(work / 'picks.json').resolve()}")
 
@@ -158,6 +179,8 @@ def doctor(a):
          runtime or "none: install Node.js or Deno if YouTube downloads fail"),
         ("yt-dlp", True, yt_dlp.version.__version__),
         ("Jev (optional)", key, "TYPESAFE_API_KEY set" if key else "not set: Claude picks the clips instead"),
+        ("laughter/shouting model", True, f"downloaded ({react.WEIGHTS})" if react.WEIGHTS.exists()
+         else "downloads on the first prepare (about 310 MB)"),
     ]
     for name, good, note in checks:
         print(f"{'ok  ' if good else 'warn'}  {name:32} {note}")
@@ -213,6 +236,14 @@ def main():
                     help="auto: crop that follows the speaker, or blur when no face is found; "
                          "blur: whole frame on a blurred background")
     ap.add_argument("--whisper", default="auto", help="Whisper model; auto is large-v3 on a GPU, small on CPU")
+    ap.add_argument("--language", help="spoken language for Whisper, e.g. de; by default it guesses from the "
+                                       "start of the audio, which can go wrong when a stream opens with music")
+    ap.add_argument("--focus", action="store_true",
+                    help="prepare: show only the transcript around tagged moments (for long streams)")
+    ap.add_argument("--no-reactions", action="store_true",
+                    help="don't detect laughter and shouting (swearing is still tagged)")
+    ap.add_argument("--swears", help="extra swear words, one per line; * at the end matches word starts "
+                                     "(default: swears.txt in this folder, if there is one)")
     ap.add_argument("--font", default="Arial")
     ap.add_argument("--encoder", default=default_encoder(), help="ffmpeg video encoder")
     ap.add_argument("--max-mb", type=float, help="cap each clip's file size, e.g. 9.5 for a 10 MB upload limit")
