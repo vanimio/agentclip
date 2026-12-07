@@ -69,5 +69,6 @@ def clips(picks: list[dict], sents: list[dict]) -> list[dict]:
         out.append({"i": i, "j": j, "s": sents[i]["s"], "e": sents[j]["e"],
                     "title": p.get("hook") or p.get("title", ""), "post_title": p.get("title", ""),
                     "description": p.get("description", ""),
-                    "tags": [t.lstrip("#") for t in p.get("hashtags", [])]})
+                    "tags": [t.lstrip("#") for t in p.get("hashtags", [])],
+                    "layout": p.get("layout")})  # Fork: a correction of the vertical layout
     return out

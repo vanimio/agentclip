@@ -21,6 +21,7 @@ and your own computer cuts them into vertical clips with captions.</p>
 > - **Reaktionen als Signal.** Lachen und Schreien (Audio-Modell [PANNs](https://github.com/qiuqiangkong/audioset_tagging_cnn), einmalig ca. 310 MB) und Fluchen (Wortliste, erweiterbar über `swears.txt`) werden im Transkript markiert, auch wenn der Chat ruhig war.
 > - **`--focus`** zeigt Claude bei langen Streams nur die Stellen rund um markierte Momente. **`--language de`** legt die Sprache fest, statt sie aus dem Stream-Anfang zu raten.
 > - **DaVinci-Resolve-Export.** `clipper export` schreibt die ausgewählten Clips als Resolve-Timeline (FCPXML) mit dem Hook als Titel über jedem Clip, statt fertige Shorts zu rendern.
+> - **Hochformat für Streams.** Jeder Clip wird 9:16: Facecam oben (40 %), darunter das komplette Schachbrett oder das Spiel. Facecam und Brett werden pro Clip erkannt, `clipper layout` zeigt Vorschaubilder zum Prüfen, Korrekturen gehen über `picks.json`, und `--remember` merkt sich die Facecam-Position pro Szene.
 >
 > Updates vom Original kommen nur rein, wenn sie hier bewusst übernommen werden.
 
@@ -102,9 +103,14 @@ Or, to edit the clips yourself, a DaVinci Resolve timeline (Fork, `clipper expor
 
 ```
 clipper-output/<video-id>/resolve/
-├── clips.fcpxml  every clip in order, the hook as a title above each; import it in Resolve
+├── 01.mp4        each clip laid out 9:16, with handles to trim
+├── 02.mp4
+├── clips.fcpxml  a 1080x1920 timeline of them in order, the hook as a title above each
 └── clips.txt     where each clip sits on the timeline, plus its title, description, hashtags
 ```
+
+For streams, both are laid out for vertical video: the facecam on top, the whole chess board or
+the game below. `clipper layout` saves a preview of each clip in `layout/` to check first.
 
 ## How it picks moments
 

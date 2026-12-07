@@ -25,6 +25,7 @@ def build(tmp_path, clips=CLIPS, **kw):
 
 def test_timebase_prefers_standard_rates():
     assert resolve.timebase("60/1", "60/1") == 60
+    assert resolve.timebase("30/1") == 30 and resolve.timebase("25/1") == 25   # not 29.97 / 23.976
     assert resolve.timebase("120/1", "59999/1001") == Fraction(60000, 1001)
     assert resolve.timebase("30000/1001") == Fraction(30000, 1001)
     assert resolve.timebase("0/0", "57/1") == 57

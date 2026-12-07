@@ -5,6 +5,7 @@ clipper doctor                   check ffmpeg, GPU and keys
 clipper prepare <url|file>       download, transcribe and write transcript.txt for picking clips
 clipper render <url|file>        cut the clips listed in picks.json (written by you or Claude)
 clipper export <url|file>        write the clips in picks.json as a DaVinci Resolve timeline (Fork)
+clipper layout <url|file>        show the vertical layout of each clip in picks.json, to check it (Fork)
 clipper run <url|file>...        pick and cut clips automatically with Jev (needs TYPESAFE_API_KEY)
 clipper discover                 list fast-growing videos from sources.toml into queue.txt
 clipper eval bench/videos.txt    grade the Jev ranker against YouTube's most-replayed data
@@ -20,7 +21,7 @@ from pathlib import Path
 
 from yt_dlp.utils import DownloadError
 
-from clipper import bench, handoff, judge, react, resolve
+from clipper import bench, handoff, judge, layout, react, resolve
 from clipper.discover import discover, trending_tags
 from clipper.ingest import ingest
 from clipper.perceive import audio, loudness, sentences, transcribe
@@ -111,13 +112,34 @@ def posting(c: dict, meta: dict) -> str:
                       *source, "", tags, ""])
 
 
+def plans_for(work: Path, meta: dict, clips: list[dict]) -> list[dict]:
+    """Fork: each clip's vertical layout, worked out once and kept in layout/plans.json, so what
+    was checked with `clipper layout` is what gets rendered."""
+    path = work / "layout" / "plans.json"
+    try:
+        cache = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    saved = layout.load_saved()
+    out = []
+    for c in clips:
+        key = json.dumps([round(c["s"], 2), round(c["e"], 2), c.get("layout"), saved], sort_keys=True)
+        if key not in cache:
+            cache[key] = layout.plan(meta["path"], c["s"], c["e"], c.get("layout"), saved)
+        out.append(cache[key])
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(cache, indent=1), encoding="utf-8")
+    return out
+
+
 def save(a, work: Path, meta: dict, words: list[dict], clips: list[dict], name) -> Path:
     """Render every clip into work/clips with its posting file, and list them in clips.json."""
     out = work / "clips"
     out.mkdir(exist_ok=True)
+    plans = plans_for(work, meta, clips) if a.reframe == "auto" else [None] * len(clips)
     for k, c in enumerate(clips, 1):
         c["file"] = render(meta["path"], c, words, out / f"{name(k, c)}.mp4",
-                           a.reframe, a.font, a.encoder, a.max_mb, not a.keep_pauses).name
+                           a.reframe, a.font, a.encoder, a.max_mb, not a.keep_pauses, plans[k - 1]).name
         (out / c["file"]).with_suffix(".txt").write_text(posting(c, meta), encoding="utf-8")
         print(f"#{k} {c['s']:7.1f}-{c['e']:7.1f}s  {c['file']:18} {c['title'][:60]}")
     (out / "clips.json").write_text(json.dumps(clips, indent=2), encoding="utf-8")
@@ -157,7 +179,14 @@ def export(a, source: str):
     out = work / "resolve"
     out.mkdir(exist_ok=True)
     path = out / "clips.fcpxml"
-    placed = resolve.timeline(meta, clips, path, titles=a.titles, language=a.language)
+    files = None
+    if a.layout == "vertical":  # Fork: each clip laid out 9:16 first, the timeline cuts from those
+        files = []
+        for k, (c, p) in enumerate(zip(clips, plans_for(work, meta, clips)), 1):
+            s0, e0 = max(c["s"] - resolve.PAD_BEFORE, 0.0), c["e"] + resolve.PAD_AFTER
+            print(f"#{k} laying out {p['scene']} ({p['found']})...", flush=True)
+            files.append(layout.render_clip(meta["path"], p, s0, e0, out / f"{k:02d}.mp4", a.encoder))
+    placed = resolve.timeline(meta, clips, path, titles=a.titles, language=a.language, files=files)
     notes = [f"Timeline: {path.name}  |  Source: {meta['path']}", ""]
     for k, (c, p) in enumerate(zip(clips, placed), 1):
         notes += [f"=== {k:02d}  timeline {p['at']}  |  source {p['src']}  |  {p['dur']}s", f"HOOK  {c['title']}",
@@ -166,6 +195,27 @@ def export(a, source: str):
     (out / "clips.txt").write_text("\n".join(notes), encoding="utf-8")
     print(f"timeline -> {path.resolve()}")
     print(f"posting texts -> {(out / 'clips.txt').resolve()}")
+
+
+def show_layout(a, source: str):
+    """Fork: work out each clip's vertical layout and save pictures of it to check by eye."""
+    work, meta, words, _ = hear(a, source)
+    picks = json.loads(Path(a.picks or work / "picks.json").read_text(encoding="utf-8"))
+    clips = handoff.clips(picks, sentences(words))
+    plans = plans_for(work, meta, clips)
+    for k, (c, p) in enumerate(zip(clips, plans), 1):
+        shots = layout.previews(meta["path"], p, (c["s"] + c["e"]) / 2, work / "layout", f"{k:02d}")
+        d = layout.describe(p)
+        print(f"#{k} {d['scene']:5}  found: {d['found']}  cam {d['cam']}  main {d['main']}")
+        print("    " + "  ".join(str(s.resolve()) for s in shots))
+    if a.remember:
+        keep = layout.load_saved()
+        for p in plans:
+            if p["scene"] in ("chess", "game") and p["cam"]:
+                keep[p["scene"]] = {"cam": layout.describe(p)["cam"]}
+        layout.SAVED.parent.mkdir(parents=True, exist_ok=True)
+        layout.SAVED.write_text(json.dumps(keep, indent=2), encoding="utf-8")
+        print(f"facecam positions saved -> {layout.SAVED}")
 
 
 def run(a, source: str):
@@ -246,15 +296,20 @@ def main():
             os.environ.setdefault(key.strip(), val.strip())
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["doctor", "prepare", "render", "export", "run", "discover", "eval"])
+    ap.add_argument("cmd", choices=["doctor", "prepare", "render", "export", "layout", "run", "discover", "eval"])
     ap.add_argument("source", nargs="*", help="video URL, local video file, or .txt list of either")
     ap.add_argument("-n", "--num", type=int, default=5, help="clips per video, or videos to discover")
     # Our Shorts that got feed distribution ran 21-34s; the 38-55s ones got none.
     ap.add_argument("--min", type=float, default=12, help="min clip length (s)")
     ap.add_argument("--max", type=float, default=35, help="max clip length (s)")
-    ap.add_argument("--reframe", choices=["auto", "blur"], default="auto",
-                    help="auto: crop that follows the speaker, or blur when no face is found; "
+    ap.add_argument("--reframe", choices=["auto", "speaker", "blur"], default="auto",
+                    help="auto (Fork): facecam on top and the board or game below, found per clip; "
+                         "speaker: crop that follows the speaker, or blur when no face is found; "
                          "blur: whole frame on a blurred background")
+    ap.add_argument("--layout", choices=["vertical", "source"], default="vertical",
+                    help="export: clips laid out 9:16 like --reframe auto (vertical), or the original frame")
+    ap.add_argument("--remember", action="store_true",
+                    help="layout: save the facecam positions found, per scene, for future videos")
     ap.add_argument("--whisper", default="auto", help="Whisper model; auto is large-v3 on a GPU, small on CPU")
     ap.add_argument("--language", help="spoken language for Whisper, e.g. de; by default it guesses from the "
                                        "start of the audio, which can go wrong when a stream opens with music")
@@ -278,7 +333,7 @@ def main():
     a.source = [line.split("#")[0].strip() for src in a.source
                 for line in (Path(src).read_text(encoding="utf-8").splitlines() if src.endswith(".txt") else [src])
                 if line.split("#")[0].strip()]
-    per_source = {"prepare": prepare, "render": render_picks, "export": export, "run": run}
+    per_source = {"prepare": prepare, "render": render_picks, "export": export, "layout": show_layout, "run": run}
     if a.cmd in per_source:
         if not a.source:
             ap.error(f"{a.cmd} needs a video URL or file")

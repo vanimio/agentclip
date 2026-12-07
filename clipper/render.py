@@ -68,8 +68,10 @@ def chunks(words: list[dict]) -> list[list[dict]]:
     return out + [cur] if cur else out
 
 
-def ass(words: list[dict], dur: float, title: str, font: str) -> str:
-    """Subtitle file for a clip of `dur` seconds; `words` are timed from the clip's start."""
+def ass(words: list[dict], dur: float, title: str, font: str, split: bool = False) -> str:
+    """Subtitle file for a clip of `dur` seconds; `words` are timed from the clip's start.
+    `split` (Fork): facecam on top, so captions sit just above the seam and the title higher up,
+    off the board or game below."""
     ev = []
     if title:
         ev.append(f"Dialogue: 1,{ass_time(0)},{ass_time(TITLE_SECS)},Title,,0,0,0,,{title}")
@@ -81,7 +83,13 @@ def ass(words: list[dict], dur: float, title: str, font: str) -> str:
             line = " ".join(HIGHLIGHT + x["w"].upper() + "{\\r}" if x is w else x["w"].upper()
                             for x in group)
             ev.append(f"Dialogue: 0,{ass_time(w['s'])},{ass_time(t1)},Cap,,0,0,0,,{line}")
-    return ASS_HEAD.format(font=font) + "\n".join(ev) + "\n"
+    head = ASS_HEAD.format(font=font)
+    if split:
+        from clipper.layout import CAM_H, OUT_H
+
+        head = head.replace(",1,7,3,2,60,60,560,1", f",1,7,3,2,60,60,{OUT_H - CAM_H + 24},1")
+        head = head.replace(",3,14,0,8,90,90,250,1", ",3,14,0,8,90,90,60,1")
+    return head + "\n".join(ev) + "\n"
 
 
 def hold(picks: list[tuple[float, float]], jump: float) -> list[tuple[float, float]]:
@@ -151,7 +159,8 @@ def size(src: str) -> tuple[int, int]:
 
 
 def render(src: str, clip: dict, words: list[dict], out: Path, reframe: str, font: str, enc: str,
-           max_mb: float | None = None, trim: bool = True) -> Path:
+           max_mb: float | None = None, trim: bool = True, plan: dict | None = None) -> Path:
+    """`plan` (Fork): the clip's vertical layout from clipper.layout, used when reframe is auto."""
     s, e = clip["s"], clip["e"]
     w, h = size(src)
     if trim:
@@ -160,7 +169,8 @@ def render(src: str, clip: dict, words: list[dict], out: Path, reframe: str, fon
         segs, dur = [(0.0, e - s)], e - s
         timed = [{"s": w["s"] - s, "e": w["e"] - s, "w": w["w"]} for w in words if w["e"] > s and w["s"] < e]
     sub = out.with_suffix(".ass")
-    sub.write_text(ass(timed, dur, clip["title"], font), encoding="utf-8")
+    laid = reframe == "auto" and plan is not None and plan["scene"] != "talk"
+    sub.write_text(ass(timed, dur, clip["title"], font, split=laid and bool(plan["cam"])), encoding="utf-8")
     spoken = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in segs)
     cut = f"select='{spoken}',setpts=N/FRAME_RATE/TB"
     # ffmpeg runs in the output folder so the subtitle path has no drive colon,
@@ -168,9 +178,13 @@ def render(src: str, clip: dict, words: list[dict], out: Path, reframe: str, fon
     cap = f"ass={sub.name}"
     fill = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
     vertical = w / h <= 9 / 16 + 0.01
-    steps = None if vertical or reframe == "blur" else speaker_x(src, s, e)
+    steps = None if vertical or reframe == "blur" or laid else speaker_x(src, s, e)
     if vertical:
         vf = f"{cut},{fill},{cap}"
+    elif laid:  # Fork: facecam on top, board or game below
+        from clipper.layout import graph
+
+        vf = graph(plan, head=cut, tail=cap)
     elif steps:
         cw = int(h * 9 / 16) // 2 * 2
         xs = [int(min(max(x - cw / 2, 0), w - cw)) for _, x in steps]

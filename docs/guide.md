@@ -8,6 +8,7 @@ clips once you have them, and fixes for the usual problems.
 - [Options](#options)
 - [Reactions](#reactions)
 - [DaVinci Resolve](#davinci-resolve)
+- [Vertical layout for streams](#vertical-layout-for-streams)
 - [Posting your clips](#posting-your-clips)
 - [Finding videos to clip](#finding-videos-to-clip)
 - [Running it without Claude](#running-it-without-claude)
@@ -56,8 +57,10 @@ Claude sets these for you when you ask. If you run the engine yourself
 | `-o`, `--out` | `clipper-output` | Where videos, transcripts and clips are kept |
 | `--picks` | `picks.json` in the video's folder | A different picks file for `render` or `export` |
 | `--titles` | `text` | `export` only: each hook as a title above its clip, as a subtitle (`subtitles`) or not at all (`none`) |
+| `--layout` | `vertical` | `export` only: lay each clip out 9:16 first (`vertical`), or cut from the original frame (`source`) |
+| `--remember` | off | `layout` only: save the facecam positions found, per scene, for future videos |
 
-Engine commands: `doctor`, `prepare`, `render`, `export`, `run`, `discover`, `eval`.
+Engine commands: `doctor`, `prepare`, `render`, `export`, `layout`, `run`, `discover`, `eval`.
 
 ## Reactions
 
@@ -76,21 +79,51 @@ Fork. Instead of rendering finished Shorts, Clipper can hand the picks to DaVinc
 free version works). Ask for it ("put the clips in Resolve") or run `clipper export <file>` after
 `prepare` and picking. It writes, in the video's folder:
 
-- `resolve/clips.fcpxml`: one timeline with every pick in order, cut from the original video with
-  half a second of handle before and a second after each, and a second of space in between. The
-  hook sits above each clip as a title for its first 3 seconds; the clip is named after its post
-  title.
+- `resolve/01.mp4`, `02.mp4`, ...: each pick laid out vertically (see
+  [below](#vertical-layout-for-streams)), with half a second of handle before and a second after.
+- `resolve/clips.fcpxml`: a 1080x1920 timeline of those files in order, with a second of space in
+  between. The hook sits above each clip as a title for its first 3 seconds; the clip is named
+  after its post title.
 - `resolve/clips.txt`: each clip's timecode on the timeline and in the source, its hook, title,
   description and hashtags.
 
 In Resolve: **File > Import > Timeline...** and choose `clips.fcpxml`. The timeline uses the
-original video file, so leave it where it is; if Resolve asks for the media, point it there.
-The timeline has the video's own size. For vertical Shorts, change the timeline to 1080x1920 in
-Resolve and let it fill the frame.
+files in `resolve/`, so leave them there; if Resolve asks for the media, point it at that folder.
+To cut from the original landscape video instead, export with `--layout source`.
 
 If the titles don't appear, export again with `--titles subtitles` (the hooks as a subtitle track)
 or `--titles none`. Resolve doesn't read markers from FCPXML, which is why the clips carry their
 titles in their names.
+
+## Vertical layout for streams
+
+Fork. Both `render` and `export` lay every clip out for vertical video (1080x1920):
+
+- the **facecam** fills the top 40 %, cropped around your face;
+- below it, in the other 60 %, the **whole chess board** when one is on screen, scaled to fit and
+  never cropped, or otherwise the **game**, cropped to fill and kept clear of the facecam;
+- a full-screen camera becomes a 9:16 crop around the face; with neither a face nor a board the
+  whole frame is fitted over a blurred copy of itself.
+
+The layout is worked out for each clip from a few of its frames, so the facecam may sit in a
+different place for chess than for gameplay. The face is found with YuNet, the facecam as the
+straight-edged box around it, the board as the largest 8x8 checker pattern.
+
+To check it, run `clipper layout <file>` after picking (Claude does this before exporting). It
+saves two pictures per clip in `layout/`: `01.jpg` is the vertical result, `01-found.jpg` the
+original frame with what was found drawn over a 10 % grid.
+
+If something is off, add a correction to that pick in `picks.json`, as fractions of the frame
+(`[left, top, right, bottom]`, read off the grid):
+
+```json
+"layout": {"cam": [0.75, 0.07, 0.98, 0.30]}
+```
+
+`cam` is the facecam, `main` the board or game area, `scene` one of `chess`, `game`, `talk`,
+`none`. Once a facecam position is right, `clipper layout <file> --remember` saves it per scene
+in `~/.cache/clipper/layouts.json`. Later videos use it whenever your face is inside it, and also
+when no face is found, for example while you look down at the board.
 
 ## Posting your clips
 
