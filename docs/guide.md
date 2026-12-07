@@ -7,6 +7,7 @@ clips once you have them, and fixes for the usual problems.
 - [Things to ask for](#things-to-ask-for)
 - [Options](#options)
 - [Reactions](#reactions)
+- [DaVinci Resolve](#davinci-resolve)
 - [Posting your clips](#posting-your-clips)
 - [Finding videos to clip](#finding-videos-to-clip)
 - [Running it without Claude](#running-it-without-claude)
@@ -53,9 +54,10 @@ Claude sets these for you when you ask. If you run the engine yourself
 | `--swears` | `swears.txt` | Extra swear words, one per line; `*` at the end matches the start of a word |
 | `--browser` | none | Borrow YouTube cookies from your browser (`chrome`, `firefox`, `edge`) when downloads are blocked |
 | `-o`, `--out` | `clipper-output` | Where videos, transcripts and clips are kept |
-| `--picks` | `picks.json` in the video's folder | A different picks file for `render` |
+| `--picks` | `picks.json` in the video's folder | A different picks file for `render` or `export` |
+| `--titles` | `text` | `export` only: each hook as a title above its clip, as a subtitle (`subtitles`) or not at all (`none`) |
 
-Engine commands: `doctor`, `prepare`, `render`, `run`, `discover`, `eval`.
+Engine commands: `doctor`, `prepare`, `render`, `export`, `run`, `discover`, `eval`.
 
 ## Reactions
 
@@ -67,6 +69,28 @@ Fork. Chat isn't the only sign of a good moment. `prepare` also tags the lines w
 The results are cached in `reactions.json` next to the transcript. Delete that file to analyse the audio again.
 
 With `--focus`, the transcript only shows the 30 seconds before and 15 seconds after each tagged moment (up to 12 per signal and hour). That keeps an 8-hour stream readable, but a quiet moment without any tag won't be in it. Run `prepare` again without `--focus` to read everything.
+
+## DaVinci Resolve
+
+Fork. Instead of rendering finished Shorts, Clipper can hand the picks to DaVinci Resolve (the
+free version works). Ask for it ("put the clips in Resolve") or run `clipper export <file>` after
+`prepare` and picking. It writes, in the video's folder:
+
+- `resolve/clips.fcpxml`: one timeline with every pick in order, cut from the original video with
+  half a second of handle before and a second after each, and a second of space in between. The
+  hook sits above each clip as a title for its first 3 seconds; the clip is named after its post
+  title.
+- `resolve/clips.txt`: each clip's timecode on the timeline and in the source, its hook, title,
+  description and hashtags.
+
+In Resolve: **File > Import > Timeline...** and choose `clips.fcpxml`. The timeline uses the
+original video file, so leave it where it is; if Resolve asks for the media, point it there.
+The timeline has the video's own size. For vertical Shorts, change the timeline to 1080x1920 in
+Resolve and let it fill the frame.
+
+If the titles don't appear, export again with `--titles subtitles` (the hooks as a subtitle track)
+or `--titles none`. Resolve doesn't read markers from FCPXML, which is why the clips carry their
+titles in their names.
 
 ## Posting your clips
 

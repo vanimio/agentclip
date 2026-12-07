@@ -20,6 +20,7 @@ and your own computer cuts them into vertical clips with captions.</p>
 > - **Keine YouTube-Suche bei lokalen Dateien.** Vorher wurde der Dateiname als YouTube-Suche verschickt, um Hashtags zu finden.
 > - **Reaktionen als Signal.** Lachen und Schreien (Audio-Modell [PANNs](https://github.com/qiuqiangkong/audioset_tagging_cnn), einmalig ca. 310 MB) und Fluchen (Wortliste, erweiterbar über `swears.txt`) werden im Transkript markiert, auch wenn der Chat ruhig war.
 > - **`--focus`** zeigt Claude bei langen Streams nur die Stellen rund um markierte Momente. **`--language de`** legt die Sprache fest, statt sie aus dem Stream-Anfang zu raten.
+> - **DaVinci-Resolve-Export.** `clipper export` schreibt die ausgewählten Clips als Resolve-Timeline (FCPXML) mit dem Hook als Titel über jedem Clip, statt fertige Shorts zu rendern.
 >
 > Updates vom Original kommen nur rein, wenn sie hier bewusst übernommen werden.
 
@@ -95,6 +96,14 @@ clipper-output/<video-id>/clips/
 ├── 02.mp4
 ├── 02.txt
 └── clips.json  every clip's timing and text
+```
+
+Or, to edit the clips yourself, a DaVinci Resolve timeline (Fork, `clipper export`):
+
+```
+clipper-output/<video-id>/resolve/
+├── clips.fcpxml  every clip in order, the hook as a title above each; import it in Resolve
+└── clips.txt     where each clip sits on the timeline, plus its title, description, hashtags
 ```
 
 ## How it picks moments
