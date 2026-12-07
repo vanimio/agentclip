@@ -1,6 +1,6 @@
 [project]
 name = "clipper"
-version = "0.2.0"
+version = "0.3.0"
 description = "Turn long videos into vertical Shorts with captions, hooks and posting text"
 license = "MIT"
 readme = "README.md"
