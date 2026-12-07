@@ -15,7 +15,8 @@ You are the editor. The `clipper` engine downloads, transcribes, reframes, capti
 renders. You read the transcript, choose the moments, and write the words people see.
 
 Fork: the user gets either finished vertical Shorts (`render`) or a DaVinci Resolve timeline to
-edit the clips themselves (`export`, step 5). If they haven't said which, ask once at the start.
+edit the clips themselves (`export`, step 6), vertical either way. If they haven't said which,
+ask once at the start.
 
 Run every engine command from the user's current folder, so their clips land in
 `./clipper-output/`:
@@ -133,7 +134,41 @@ Save the list to the `picks.json` path that `prepare` printed:
 `start` and `end` are transcript line indices, inclusive. The engine trims dead air, so pick
 whole sentences and don't worry about pauses.
 
-## 5. Render, or export to DaVinci Resolve
+## 5. Check the vertical layout (Fork)
+
+Every clip comes out vertical, 1080x1920, for Instagram, TikTok and Shorts: the facecam fills the
+top 40 %, below it the whole chess board (never cropped) or the game. The layout is found per clip,
+because facecam and board sit in different places in different scenes. Check it before step 6:
+
+```
+uv run --project "${CLAUDE_PLUGIN_ROOT}" clipper layout "<same url or file>"
+```
+
+For each clip it prints the scene (`chess`, `game`, `talk` for a full-screen camera, `none`) and
+what it found, and saves two pictures in the video's `layout/` folder: `NN.jpg`, the vertical
+result, and `NN-found.jpg`, the source frame with the facecam, face and board or game boxes drawn
+over a 10 % grid. Look at every `NN.jpg` with the Read tool:
+
+- The face is in the top area and not cut off.
+- In chess, the whole board is visible: all eight ranks and files, no edge cropped.
+- In gameplay, the lower area shows the game, not the facecam or a chat panel.
+
+If one is wrong, open its `NN-found.jpg`, read the right boxes off the grid, and add them to that
+pick in `picks.json` as fractions of the frame, `[left, top, right, bottom]`:
+
+```json
+"layout": {"cam": [0.75, 0.07, 0.98, 0.30], "main": [0.25, 0.05, 0.75, 0.95], "scene": "chess"}
+```
+
+Give only what needs fixing: `cam` is the facecam, `main` the board or game area, `scene` one of
+the four above; `"cam": false` drops the facecam. Run `clipper layout` again until every picture
+is right, and tell the user what you corrected.
+
+When a facecam position is right and the user confirms it's their usual spot for that scene,
+save it with `clipper layout "<same url or file>" --remember`. Future videos use it whenever the
+face is inside it, and also when no face is seen, e.g. while looking down at the board.
+
+## 6. Render, or export to DaVinci Resolve
 
 If the user edits in DaVinci Resolve, or asks for an XML, a timeline or the clips "in Resolve",
 export instead of rendering (Fork):
@@ -142,12 +177,13 @@ export instead of rendering (Fork):
 uv run --project "${CLAUDE_PLUGIN_ROOT}" clipper export "<same url or file>"
 ```
 
-It writes `resolve/clips.fcpxml` and `resolve/clips.txt` in the video's folder. The timeline holds
-every pick in order, with half a second of handle before and a second after each and a second of
-space between clips. The hook is a title over each clip's first 3 seconds; the post title names
-the clip. Nothing is rendered: the timeline uses the original video file, so it has to stay where
-it is. `clips.txt` lists each clip's place on the timeline, its hook, title, description and
-hashtags.
+It lays out each clip vertically as checked in step 5 (`resolve/01.mp4`, `02.mp4`, ..., with half a
+second of handle before and a second after) and writes `resolve/clips.fcpxml`, a 1080x1920
+timeline of those files in order with a second of space between them, plus `resolve/clips.txt`.
+The hook is a title over each clip's first 3 seconds; the post title names the clip. The timeline
+uses the files in `resolve/`, so they have to stay there. `clips.txt` lists each clip's place on
+the timeline, its hook, title, description and hashtags. Only if the user explicitly wants the
+original landscape frame, add `--layout source`.
 
 For Resolve the 15-35 second rule from step 3 needn't hold: if the user wants longer moments,
 e.g. for a YouTube video, pick them. Don't also render unless they asked for both.
@@ -165,11 +201,12 @@ uv run --project "${CLAUDE_PLUGIN_ROOT}" clipper render "<same url or file>"
 For gameplay and streams, add `--keep-pauses`: the quiet stretches there are the action, and cutting them
 turns a 60-second chase into 7 seconds. Pick tighter ranges instead.
 
-Useful options: `--reframe blur` keeps the whole frame on a blurred background instead of
-cropping to the speaker; `--max-mb 9.5` keeps files under 10 MB; `--font "Arial"` changes the
-caption font.
+Rendering uses the layout from step 5, with the captions just above the facecam's lower edge
+so they cover neither the board nor the game. Useful options: `--reframe speaker` crops to
+follow the speaker instead, `--reframe blur` keeps the whole frame on a blurred background;
+`--max-mb 9.5` keeps files under 10 MB; `--font "Arial"` changes the caption font.
 
-## 6. Hand it over
+## 7. Hand it over
 
 Show a short table: number, length, hook, title. Give the folder path. Each `NN.mp4` has an
 `NN.txt` beside it with the title, description and hashtags ready to paste. After an export,
